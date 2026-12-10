@@ -8,6 +8,7 @@
 #   (c) the US by age group                      -> excess_age.rds
 #   (d) each BEA region, ages 0-24 combined      -> excess_regions_u25.rds
 #   (e) each state, ages 25+ and all ages        -> excess_states_broad_age.rds
+#   (f) each region x age group (0-1 ... 20-24)  -> baselines_regions_sex_age.rds
 # Columns: dts observed, bsn baseline, lc/uc 95% CI of the baseline,
 #          lp/up 95% bootstrapped prediction interval, exc = dts - bsn, psc = dts/bsn
 #
@@ -147,3 +148,35 @@ broad_exc <-
   add_excess()
 
 write_rds(broad_exc, "data_inter/excess_states_broad_age.rds")
+
+# (f) region x age, both sexes ====
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+dt2 <-
+  dt %>%
+  filter(sex == "t") %>%
+  inner_join(bea_lookup %>% select(state, bea_region) %>%
+               bind_rows(data.frame(state = "us", bea_region = "us")), by = "state") %>%
+  reframe(dts = sum(dx),
+          exposure = sum(pop),
+          .by = c(bea_region, year, sex, age))
+
+
+dt3 <-
+  dt2 %>%
+  group_by(bea_region, sex, age) %>%
+  do(est_baseline_pi(chunk = .data)) %>%
+  ungroup()
+
+dt4 <-
+  dt3 %>%
+  select(-t, -w) %>%
+  mutate(lp = ifelse(lp < 0, 0, lp),
+         up = ifelse(up < 0, 0, up),
+         psc = dts / bsn,
+         psc_up = dts / lp,
+         psc_lp = dts / up)
+
+write_rds(dt4, "data_inter/baselines_regions_sex_age.rds")
+
+
+
